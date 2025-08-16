@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AI Meeting Notes Summarizer</title>
+  <style>
+    body { font-family: system-ui, Arial, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 12px; }
+    h1 { font-size: 22px; }
+    label { display:block; margin: 12px 0 6px; font-weight: 600; }
+    textarea, input { width: 100%; box-sizing: border-box; padding: 8px; }
+    textarea { min-height: 160px; }
+    .row { margin: 12px 0; }
+    button { padding: 8px 14px; cursor: pointer; }
+    .actions { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+    .muted { color: #666; font-size: 12px; }
+    .status { margin-top: 6px; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>AI Meeting Notes Summarizer</h1>
+
+  <div class="row">
+    <label for="transcript">Transcript</label>
+    <textarea id="transcript" placeholder="Paste transcript here..."></textarea>
+    <div class="actions">
+      <input type="file" id="fileInput" accept=".txt" />
+      <span class="muted">You can also upload a .txt file</span>
+    </div>
+  </div>
+
+  <div class="row">
+    <label for="prompt">Custom Instruction</label>
+    <input id="prompt" value="Summarize in bullet points and highlight action items with owners and due dates." />
+  </div>
+
+  <div class="row actions">
+    <button id="generateBtn">Generate Summary</button>
+    <span id="genStatus" class="status"></span>
+  </div>
+
+  <div class="row">
+    <label for="summary">Summary (editable)</label>
+    <textarea id="summary" placeholder="Generated summary will appear here…"></textarea>
+  </div>
+
+  <div class="row">
+    <label for="recipients">Share via Email (comma-separated)</label>
+    <input id="recipients" placeholder="a@b.com, c@d.com" />
+  </div>
+
+  <div class="row actions">
+    <button id="sendBtn">Send Email</button>
+    <span id="sendStatus" class="status"></span>
+  </div>
+
+  <script>
+    const generateBtn = document.getElementById('generateBtn');
+    const sendBtn = document.getElementById('sendBtn');
+    const transcriptEl = document.getElementById('transcript');
+    const promptEl = document.getElementById('prompt');
+    const summaryEl = document.getElementById('summary');
+    const recipientsEl = document.getElementById('recipients');
+    const genStatus = document.getElementById('genStatus');
+    const sendStatus = document.getElementById('sendStatus');
+    const fileInput = document.getElementById('fileInput');
+
+    // Load .txt file into transcript
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (!file.name.endsWith('.txt')) { alert('Please choose a .txt file'); return; }
+      const text = await file.text();
+      transcriptEl.value = text;
+    });
+
+    async function postJSON(url, data) {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Request failed');
+      return json;
+    }
+
+    generateBtn.addEventListener('click', async () => {
+      const transcript = transcriptEl.value.trim();
+      const prompt = promptEl.value.trim();
+      if (!transcript) { alert('Transcript is required'); return; }
+      if (!prompt) { alert('Instruction is required'); return; }
+
+      genStatus.textContent = 'Generating…';
+      generateBtn.disabled = true;
+
+      try {
+        const { summary } = await postJSON('/api/summarize', { transcript, prompt });
+        summaryEl.value = summary || '';
+        genStatus.textContent = 'Done.';
+      } catch (err) {
+        genStatus.textContent = '';
+        alert(err.message);
+      } finally {
+        generateBtn.disabled = false;
+      }
+    });
+
+    sendBtn.addEventListener('click', async () => {
+      const recipients = recipientsEl.value.split(',').map(s => s.trim()).filter(Boolean);
+      const body = summaryEl.value.trim();
+      if (recipients.length === 0) { alert('Enter at least one recipient'); return; }
+      if (!body) { alert('Summary is empty'); return; }
+
+      sendStatus.textContent = 'Sending…';
+      sendBtn.disabled = true;
+
+      try {
+        await postJSON('/api/share', {
+          recipients,
+          subject: 'Meeting Summary',
+          body
+        });
+        sendStatus.textContent = 'Email sent.';
+      } catch (err) {
+        sendStatus.textContent = '';
+        alert(err.message);
+      } finally {
+        sendBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
